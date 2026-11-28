@@ -1,0 +1,21 @@
+# secrets
+.env
+backend/.env
+
+# python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# node
+node_modules/
+dist/
+
+# local backups
+_backup_*/
+
+# database backups
+backups/
+*.dump
+*.sql.gz
