@@ -24,7 +24,9 @@ def update_room(room_id: int, data: RoomCreate, db: Session = Depends(get_db), c
     room = db.query(Room).filter(Room.id == room_id).first()
     if not room:
         raise HTTPException(status_code=404, detail="Room not found")
-    for k, v in data.model_dump().items():
+    for k, v in data.model_dump(exclude_unset=True).items():   # fields not sent are left alone
+        if k == "branch_id" and v is None:
+            continue
         setattr(room, k, v)
     db.commit()
     db.refresh(room)

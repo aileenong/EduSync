@@ -139,7 +139,6 @@ function StudentModal({ student, onClose, showToast, onUpdated }) {
     full_name:     student.user.full_name || "",
     level:         student.level || "Secondary 1",
     phone:         student.phone || "",
-    nric:          student.nric || "",
     date_of_birth: student.date_of_birth || "",
     address:       student.address || "",
   });
@@ -266,7 +265,6 @@ function StudentModal({ student, onClose, showToast, onUpdated }) {
         full_name: form.full_name,
         level: form.level,
         phone: form.phone || null,
-        nric: form.nric || null,
         date_of_birth: form.date_of_birth || null,
         address: form.address || null,
       };
@@ -277,7 +275,7 @@ function StudentModal({ student, onClose, showToast, onUpdated }) {
         .then(r => r.data)
         .catch(() => ({
           ...student,
-          level: form.level, phone: form.phone, nric: form.nric,
+          level: form.level, phone: form.phone,
           date_of_birth: form.date_of_birth, address: form.address,
           user: { ...student.user, full_name: form.full_name },
         }));
@@ -318,7 +316,6 @@ function StudentModal({ student, onClose, showToast, onUpdated }) {
               <div className="sp-detail-grid">
                 <div className="sp-detail-item"><label>Email</label><span style={{fontFamily:"'DM Mono',monospace",fontSize:13}}>{student.user.email}</span></div>
                 <div className="sp-detail-item"><label>Phone</label><span>{student.phone || "—"}</span></div>
-                <div className="sp-detail-item"><label>NRIC</label><span style={{fontFamily:"'DM Mono',monospace",fontSize:13}}>{student.nric || "—"}</span></div>
                 <div className="sp-detail-item"><label>Date of Birth</label><span>{student.date_of_birth || "—"}</span></div>
                 <div className="sp-detail-item" style={{gridColumn:"1/-1"}}><label>Address</label><span>{student.address || "—"}</span></div>
                 <div className="sp-detail-item">
@@ -453,7 +450,6 @@ function StudentModal({ student, onClose, showToast, onUpdated }) {
                   </select>
                 </div>
                 <div className="sp-form-field"><label>Phone</label><input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} /></div>
-                <div className="sp-form-field"><label>NRIC</label><input value={form.nric} onChange={e=>setForm({...form,nric:e.target.value})} /></div>
                 <div className="sp-form-field"><label>Date of Birth</label><input type="date" value={form.date_of_birth} onChange={e=>setForm({...form,date_of_birth:e.target.value})} /></div>
                 <div className="sp-form-field full"><label>Address</label><input value={form.address} onChange={e=>setForm({...form,address:e.target.value})} /></div>
               </div>
@@ -505,7 +501,7 @@ export default function AllStudentsPage() {
   const levels = [...new Set(students.map(s => s.level).filter(Boolean))].sort();
   const filtered = students.filter(s => {
     const q = search.toLowerCase();
-    return (!q || (s.user.full_name||"").toLowerCase().includes(q) || (s.user.email||"").toLowerCase().includes(q) || (s.admission_no||"").toLowerCase().includes(q) || (s.nric||"").toLowerCase().includes(q))
+    return (!q || (s.user.full_name||"").toLowerCase().includes(q) || (s.user.email||"").toLowerCase().includes(q) || (s.admission_no||"").toLowerCase().includes(q))
       && (levelFilter === "all" || s.level === levelFilter);
   });
 

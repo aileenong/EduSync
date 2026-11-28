@@ -7,16 +7,14 @@ from pydantic import BaseModel
 from backend.database import get_db
 from backend.models import (
     Invoice, InvoiceItem, FeeSchedule, Student, Enrollment, Class, User,
-    Parent, ParentStudent
+    Parent, ParentStudent, Membership, Centre
 )
 from backend.dependencies import get_current_user, require_admin
 from backend.permissions import ensure_can_view_finance
 
 router = APIRouter(prefix="/invoices", tags=["invoices"])
 
-CENTRE_NAME    = "Tuition Portal"
-CENTRE_ADDRESS = "123 Orchard Rd, Singapore 238896"
-CENTRE_EMAIL   = "admin@tuitionportal.com"
+# Centre name/address/email on invoices come from Admin > Settings (the Centre record).
 
 
 # ── Pydantic schemas ──────────────────────────────────────
@@ -201,7 +199,9 @@ def generate_invoices(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    query = db.query(Student).join(User).filter(User.is_active == True)
+    query = (db.query(Student)
+             .join(Membership, Membership.user_id == Student.user_id)
+             .filter(Membership.is_active == True))
     if data.student_ids:
         query = query.filter(Student.id.in_(data.student_ids))
     students = query.all()
@@ -410,6 +410,8 @@ def download_invoice_pdf(
     except Exception:
         pass
 
+    centre = db.query(Centre).filter(Centre.id == invoice.centre_id).first()
+
     invoice_data = {
         "invoice_id":         invoice.id,
         "month":              invoice.month,
@@ -419,9 +421,12 @@ def download_invoice_pdf(
         "student_email":      student.user.email,
         "parent_name":        parent_name,
         "parent_email":       parent_email,
-        "centre_name":        CENTRE_NAME,
-        "centre_address":     CENTRE_ADDRESS,
-        "centre_email":       CENTRE_EMAIL,
+        "centre_name":        centre.name if centre else "",
+        "centre_address":     (centre.address or "") if centre else "",
+        "centre_email":       (centre.email or "") if centre else "",
+        "centre_phone":       (centre.phone or "") if centre else "",
+        "centre_uen":         (centre.uen or "") if centre else "",
+        "centre_paynow":      (centre.paynow_id or "") if centre else "",
         "generated_date":     datetime.utcnow().strftime("%Y-%m-%d"),
         "due_date":           due_date,
         "paid":               invoice.paid,

@@ -21,6 +21,28 @@ BRAND_LIGHT = colors.HexColor("#f9fafb")
 BRAND_BORDER= colors.HexColor("#e5e7eb")
 
 
+
+def _esc(text) -> str:
+    """Escape &, < and > so centre names like 'A & B Tuition' don't break the PDF markup."""
+    from xml.sax.saxutils import escape
+    return escape(str(text or ""))
+
+
+def _contact_line(d) -> str:
+    parts = [d.get("centre_email"), d.get("centre_phone")]
+    if d.get("centre_uen"):
+        parts.append(f"UEN {d['centre_uen']}")
+    return " · ".join(p for p in parts if p)
+
+
+def _payment_line(d) -> str:
+    line = "Please make payment by the due date."
+    if d.get("centre_paynow"):
+        line += f" PayNow to {d['centre_paynow']}, quoting the invoice number."
+    if d.get("centre_email"):
+        line += f" For enquiries, contact {d['centre_email']}."
+    return line
+
 def generate_invoice_pdf(invoice_data: dict) -> bytes:
     """
     Generate a PDF invoice.
@@ -73,9 +95,9 @@ def generate_invoice_pdf(invoice_data: dict) -> bytes:
 
     # ── Header ────────────────────────────────────────────
     header_data = [[
-        Paragraph(f'<font size="20" color="#111827"><b>{invoice_data["centre_name"]}</b></font><br/>'
-                  f'<font size="9" color="#6b7280">{invoice_data["centre_address"]}</font><br/>'
-                  f'<font size="9" color="#6b7280">{invoice_data["centre_email"]}</font>',
+        Paragraph(f'<font size="20" color="#111827"><b>{_esc(invoice_data["centre_name"])}</b></font><br/>'
+                  f'<font size="9" color="#6b7280">{_esc(invoice_data["centre_address"])}</font><br/>'
+                  f'<font size="9" color="#6b7280">{_esc(_contact_line(invoice_data))}</font>',
                   ParagraphStyle("left", alignment=TA_LEFT)),
         Paragraph(f'<font size="26" color="#3b82f6"><b>INVOICE</b></font><br/><br/>'
                   f'<font size="9" color="#6b7280">Invoice #</font><br/>'
@@ -207,7 +229,7 @@ def generate_invoice_pdf(invoice_data: dict) -> bytes:
     story.append(Spacer(1, 0.2*cm))
     story.append(Paragraph(
         f'<font size="8" color="#9ca3af">Thank you for your continued support. '
-        f'Please make payment by the due date. For enquiries, contact {invoice_data["centre_email"]}.</font>',
+        f'{_esc(_payment_line(invoice_data))}</font>',
         ParagraphStyle("footer", alignment=TA_CENTER)
     ))
 

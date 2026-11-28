@@ -18,12 +18,21 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/classes", tags=["classes"])
 
 
+def _branch_of_room(db: Session, room_id):
+    """A class is in the same branch as its room (None = centre's default branch)."""
+    if not room_id:
+        return None
+    room = db.query(Room).filter(Room.id == room_id).first()
+    return room.branch_id if room else None
+
+
 def _build_class(data: ClassCreate, db: Session) -> Class:
     cls = Class(
         subject=data.subject,
         level=data.level,
         tutor_id=data.tutor_id,
         room_id=data.room_id,
+        branch_id=_branch_of_room(db, data.room_id),
         syllabus_id=data.syllabus_id,
         max_students=data.max_students,
     )
@@ -112,6 +121,8 @@ def update_class(
     cls.level = data.level
     cls.tutor_id = data.tutor_id
     cls.room_id = data.room_id
+    if data.room_id:
+        cls.branch_id = _branch_of_room(db, data.room_id)
     cls.syllabus_id = data.syllabus_id
     cls.max_students = data.max_students
 

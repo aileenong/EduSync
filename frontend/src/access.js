@@ -24,6 +24,8 @@ export const PAGE_ROLES = {
   "/results/assessments": ["admin", "tutor"],
   "/admin":               ["admin"],
   "/admin/attendance":    ["admin", "tutor"],
+  "/admin/settings":      ["admin"],
+  "/admin/menu":          ["superadmin"],     // the menu is shared by every centre
 };
 
 /** Dashboard cards, by key used in Dashboard.jsx. */
@@ -41,13 +43,16 @@ export const CARD_ROLES = {
   upcomingEvents:  ALL,
 };
 
+const isSuperadmin = () => localStorage.getItem("isSuperadmin") === "true";
+const allowed = (roles, role) => roles.includes(role) || (roles.includes("superadmin") && isSuperadmin());
+
 export function canAccess(role, path) {
   if (!role || !path) return false;
   let p = path.split("?")[0].replace(/\/+$/, "") || "/";
-  if (p === "/") return PAGE_ROLES["/"].includes(role);
+  if (p === "/") return allowed(PAGE_ROLES["/"], role);
   // exact match, then the nearest listed parent ("/students/x" -> "/students")
   while (p && p !== "/") {
-    if (PAGE_ROLES[p]) return PAGE_ROLES[p].includes(role);
+    if (PAGE_ROLES[p]) return allowed(PAGE_ROLES[p], role);
     p = p.slice(0, p.lastIndexOf("/"));
   }
   return role === "admin";   // unlisted pages are admin-only

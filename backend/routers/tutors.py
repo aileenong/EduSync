@@ -4,6 +4,8 @@ from typing import List
 import csv, io, secrets, string
 from backend.database import get_db
 from backend.models import User, Tutor, TutorSubject, Subject
+from backend.models import Membership
+from backend.centre_access import add_member, membership_here
 from backend.schemas import TutorCreate, TutorOut, TutorBulkRow, TutorUpdate
 from backend.auth import hash_password
 from backend.dependencies import require_admin, get_current_user
@@ -26,25 +28,25 @@ def generate_temp_password(length: int = 10) -> str:
 
 
 def create_tutor_record(data: dict, db: Session):
-    existing = db.query(User).filter(User.email == data["email"]).first()
-    if existing:
-        raise HTTPException(status_code=400, detail=f"Email {data['email']} already registered")
+    email = data["email"].strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user and membership_here(db, user.id):
+        raise HTTPException(status_code=400, detail=f"{email} already has an account at this centre")
 
-    password = data.get("password") or generate_temp_password()
-    user = User(
-        email=data["email"],
-        hashed_password=hash_password(password),
-        full_name=data["full_name"],
-        role="tutor",
-    )
-    db.add(user)
-    db.flush()
+    if user:
+        # Existing login (e.g. a tutor who also teaches at another centre): reuse it
+        password = "(existing login — unchanged)"
+    else:
+        password = data.get("password") or generate_temp_password()
+        user = User(email=email, hashed_password=hash_password(password), full_name=data["full_name"])
+        db.add(user)
+        db.flush()
+    add_member(db, user, "tutor")
 
     admission_no = generate_admission_no(db)
     tutor = Tutor(
         user_id=user.id,
         admission_no=admission_no,
-        nric=data.get("nric"),
         phone=data.get("phone"),
         qualifications=data.get("qualifications"),
         subjects=data.get("subjects", ""),
@@ -65,7 +67,9 @@ def get_tutors(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    return db.query(Tutor).join(User).filter(User.is_active == True).all()
+    return (db.query(Tutor)
+            .join(Membership, Membership.user_id == Tutor.user_id)
+            .filter(Membership.is_active == True).all())
 
 
 @router.get("/{tutor_id}", response_model=TutorOut)
@@ -103,7 +107,7 @@ def bulk_create_tutors(
     """
     Upload a CSV to bulk create tutors.
     Required columns: full_name, email
-    Optional: phone, nric, qualifications, subjects (comma-separated names)
+    Optional: phone, qualifications, subjects (comma-separated names)
     """
     content = file.file.read().decode("utf-8")
     reader = csv.DictReader(io.StringIO(content))
@@ -154,8 +158,6 @@ def update_tutor(
     # Update Tutor fields
     if data.phone is not None:
         tutor.phone = data.phone
-    if data.nric is not None:
-        tutor.nric = data.nric
     if data.qualifications is not None:
         tutor.qualifications = data.qualifications
 
@@ -185,6 +187,8 @@ def deactivate_tutor(
     tutor = db.query(Tutor).filter(Tutor.id == tutor_id).first()
     if not tutor:
         raise HTTPException(status_code=404, detail="Tutor not found")
-    tutor.user.is_active = False
+    m = membership_here(db, tutor.user_id)      # this centre only
+    if m:
+        m.is_active = False
     db.commit()
     return {"ok": True}

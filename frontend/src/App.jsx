@@ -20,12 +20,12 @@ import StudentAttendancePage from "./components/StudentAttendancePage";
 import TimetablePage from "./components/TimetablePage";
 import GradebookPage from "./components/GradebookPage";
 
-const API = "http://127.0.0.1:8000";
+import SettingsPage from "./components/SettingsPage";
+import { API, saveSession, clearSession, getSession } from "./session";
 
 export default function App() {
-  const [token,    setToken]    = useState(localStorage.getItem("token") || null);
-  const [role,     setRole]     = useState(localStorage.getItem("role")  || null);
-  const [fullName, setFullName] = useState(localStorage.getItem("fullName") || "");
+  const [session,  setSession]  = useState(getSession);
+  const { token, role, fullName } = session;
   const [menuItems, setMenuItems] = useState([]);
 
   // Fetch menu from DB whenever user logs in
@@ -40,20 +40,14 @@ export default function App() {
       .catch(err => console.error("Failed to load menu:", err));
   }, [token])
 
-  const handleLogin = (newToken, newRole, newFullName) => {
-    setToken(newToken);
-    setRole(newRole);
-    setFullName(newFullName || "");
-    localStorage.setItem("token", newToken);
-    localStorage.setItem("role", newRole);
-    localStorage.setItem("fullName", newFullName || "");
+  const handleLogin = (loginResponse) => {
+    saveSession(loginResponse);
+    setSession(getSession());
   };
 
   const handleLogout = () => {
-    setToken(null); setRole(null); setFullName("");
-    localStorage.removeItem("token");
-    localStorage.removeItem("role");
-    localStorage.removeItem("fullName");
+    clearSession();
+    setSession(getSession());
   };
 
   // Pages a role can't use send them back to the dashboard (rules: src/access.js)
@@ -67,6 +61,7 @@ export default function App() {
           menuItems={menuItems}
           role={role}
           fullName={fullName}
+          session={session}
           handleLogout={handleLogout}
         />
       )}
@@ -96,6 +91,7 @@ export default function App() {
             <Route path="/admin/register"      element={guard("/admin/register", <RegistrationWizard />)} />
             <Route path="/admin/events"        element={guard("/admin/events", <EventsPage />)} />
             <Route path="/admin/attendance"    element={guard("/admin/attendance", <AttendancePage />)} />
+            <Route path="/admin/settings"      element={guard("/admin/settings", <SettingsPage />)} />
 
           </>
         )}

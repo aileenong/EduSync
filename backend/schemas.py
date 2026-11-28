@@ -8,12 +8,29 @@ from datetime import date, datetime
 class LoginRequest(BaseModel):
     email: str
     password: str
+    centre_id: Optional[int] = None      # pick a centre straight away (optional)
+
+class CentreChoice(BaseModel):
+    id: int
+    name: str
+    role: str
 
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     role: str
     full_name: str
+    centre_id: int
+    centre_name: str
+    centres: List[CentreChoice] = []     # every centre this login can use
+    is_superadmin: bool = False
+
+class SwitchCentreRequest(BaseModel):
+    centre_id: int
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
 
 
 # ── User ──────────────────────────────────────────────────
@@ -29,7 +46,7 @@ class UserOut(BaseModel):
     id: int
     email: str
     full_name: Optional[str]
-    role: str
+    role: Optional[str] = None            # role at the active centre
     is_active: bool
     created_at: datetime
     class Config:
@@ -54,7 +71,6 @@ class StudentCreate(BaseModel):
     password: str
     level: str
     date_of_birth: Optional[date] = None
-    nric: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
     send_parent_invite: bool = False
@@ -64,7 +80,6 @@ class StudentUpdate(BaseModel):
     full_name: Optional[str] = None
     level: Optional[str] = None
     phone: Optional[str] = None
-    nric: Optional[str] = None
     address: Optional[str] = None
     date_of_birth: Optional[date] = None
 
@@ -72,7 +87,6 @@ class StudentOut(BaseModel):
     id: int
     admission_no: Optional[str]
     level: str
-    nric: Optional[str]
     phone: Optional[str]
     address: Optional[str]
     date_of_birth: Optional[date]
@@ -85,7 +99,6 @@ class StudentBulkRow(BaseModel):
     email: str
     level: str
     date_of_birth: Optional[str] = None
-    nric: Optional[str] = None
     phone: Optional[str] = None
     address: Optional[str] = None
 
@@ -97,21 +110,18 @@ class TutorCreate(BaseModel):
     email: str
     password: str
     phone: Optional[str] = None
-    nric: Optional[str] = None
     qualifications: Optional[str] = None
     subject_ids: Optional[List[int]] = []
 
 class TutorUpdate(BaseModel):
     full_name: Optional[str] = None
     phone: Optional[str] = None
-    nric: Optional[str] = None
     qualifications: Optional[str] = None
     subject_ids: Optional[List[int]] = None
 
 class TutorOut(BaseModel):
     id: int
     admission_no: Optional[str]
-    nric: Optional[str]
     phone: Optional[str]
     qualifications: Optional[str]
     subjects: Optional[str]
@@ -123,7 +133,6 @@ class TutorBulkRow(BaseModel):
     full_name: str
     email: str
     phone: Optional[str] = None
-    nric: Optional[str] = None
     qualifications: Optional[str] = None
     subjects: Optional[str] = None
 
@@ -190,6 +199,7 @@ class RoomCreate(BaseModel):
     capacity: int = 20
     floor: Optional[str] = None
     notes: Optional[str] = None
+    branch_id: Optional[int] = None      # empty = the centre's first branch
 
 class RoomOut(BaseModel):
     id: int
@@ -197,6 +207,7 @@ class RoomOut(BaseModel):
     capacity: int
     floor: Optional[str]
     notes: Optional[str]
+    branch_id: Optional[int] = None
     is_active: bool
     class Config:
         from_attributes = True
@@ -239,6 +250,7 @@ class ClassOut(BaseModel):
     max_students: int
     is_active: bool
     tutor_name: Optional[str] = None
+    branch_id: Optional[int] = None
     schedules: List[ClassScheduleOut] = []
     class Config:
         from_attributes = True

@@ -1,12 +1,13 @@
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 from typing import List
 import csv, io, secrets, string
 from backend.database import get_db
 from pydantic import BaseModel
 from typing import Optional
 from datetime import date as date_type
-from backend.models import User, Student, Tutor, Parent, ParentStudent
+from backend.models import User, Student, Tutor, Parent, ParentStudent, Membership
+from backend.centre_access import add_member, membership_here
 from backend.schemas import StudentCreate, StudentOut, StudentBulkRow, StudentUpdate
 from backend.auth import hash_password, create_invite_token
 from backend.config import FRONTEND_URL
@@ -31,26 +32,26 @@ def generate_temp_password(length: int = 10) -> str:
 
 def create_student_record(data: dict, db: Session):
     """Shared logic for single and bulk student creation."""
-    existing = db.query(User).filter(User.email == data["email"]).first()
-    if existing:
-        raise HTTPException(status_code=400, detail=f"Email {data['email']} already registered")
+    email = data["email"].strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user and membership_here(db, user.id):
+        raise HTTPException(status_code=400, detail=f"{email} already has an account at this centre")
 
-    password = data.get("password") or generate_temp_password()
-    user = User(
-        email=data["email"],
-        hashed_password=hash_password(password),
-        full_name=data["full_name"],
-        role="student",
-    )
-    db.add(user)
-    db.flush()
+    if user:
+        # Existing login (e.g. from another centre): reuse it, keep its password
+        password = "(existing login — unchanged)"
+    else:
+        password = data.get("password") or generate_temp_password()
+        user = User(email=email, hashed_password=hash_password(password), full_name=data["full_name"])
+        db.add(user)
+        db.flush()
+    add_member(db, user, "student")
 
     admission_no = generate_admission_no(db)
     student = Student(
         user_id=user.id,
         admission_no=admission_no,
         level=data.get("level", ""),
-        nric=data.get("nric"),
         phone=data.get("phone"),
         address=data.get("address"),
         date_of_birth=data.get("date_of_birth"),
@@ -65,7 +66,9 @@ def get_students(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    return db.query(Student).join(User).filter(User.is_active == True).all()
+    return (db.query(Student)
+            .join(Membership, Membership.user_id == Student.user_id)
+            .filter(Membership.is_active == True).all())
 
 
 class FamilyResultOut(BaseModel):
@@ -107,7 +110,8 @@ def my_family(
 
     out = []
     for st in sorted(students, key=lambda x: (x.user.full_name or "") if x.user else ""):
-        if not st.user or not st.user.is_active:
+        m = membership_here(db, st.user_id)
+        if not st.user or not (m and m.is_active):
             continue
         class_ids = [e.class_id for e in st.enrollments if e.is_active]
         visible = [r for r in st.results if r.assessment is None or r.assessment.is_published]
@@ -166,7 +170,7 @@ def bulk_create_students(
     """
     Upload a CSV file to bulk create students.
     Required columns: full_name, email, level
-    Optional: date_of_birth (YYYY-MM-DD), nric, phone, address
+    Optional: date_of_birth (YYYY-MM-DD), phone, address
     """
     content = file.file.read().decode("utf-8")
     reader = csv.DictReader(io.StringIO(content))
@@ -241,8 +245,6 @@ def update_student(
         student.level = data.level
     if data.phone is not None:
         student.phone = data.phone
-    if data.nric is not None:
-        student.nric = data.nric
     if data.address is not None:
         student.address = data.address
     if data.date_of_birth is not None:
@@ -262,7 +264,9 @@ def deactivate_student(
     student = db.query(Student).filter(Student.id == student_id).first()
     if not student:
         raise HTTPException(status_code=404, detail="Student not found")
-    student.user.is_active = False
+    m = membership_here(db, student.user_id)      # this centre only
+    if m:
+        m.is_active = False
     db.commit()
     return {"ok": True}
 
@@ -290,7 +294,8 @@ def _parent_links(student: Student) -> list:
             out.append(ParentLinkOut(
                 parent_id=parent.id, user_id=parent.user.id,
                 full_name=parent.user.full_name, email=parent.user.email,
-                phone=parent.phone, is_active=bool(parent.user.is_active),
+                phone=parent.phone,
+                is_active=bool((membership_here(object_session(student), parent.user_id) or Membership(is_active=False)).is_active),
             ))
     return out
 
@@ -324,8 +329,11 @@ def link_existing_parent(
     if not user:
         raise HTTPException(status_code=404,
             detail="No account with that email. Use 'Create invite link' for a new parent.")
-    if user.role != "parent":
-        raise HTTPException(status_code=400, detail=f"That account is a {user.role}, not a parent")
+    m = membership_here(db, user.id)
+    if m and m.role != "parent":
+        raise HTTPException(status_code=400, detail=f"That account is a {m.role} here, not a parent")
+    if not m:
+        add_member(db, user, "parent")      # a parent from another centre joins this one
 
     parent = user.parent_profile
     if not parent:

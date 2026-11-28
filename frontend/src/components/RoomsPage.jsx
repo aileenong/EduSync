@@ -47,6 +47,10 @@ export default function RoomsPage() {
   const [cap,     setCap]     = useState(20);
   const [floor,   setFloor]   = useState("");
   const [notes,   setNotes]   = useState("");
+  const [branches, setBranches] = useState([]);       // active branches of this centre
+  const [branchId, setBranchId] = useState("");
+  const multiBranch = branches.length > 1;
+  const branchName = (id) => branches.find(b => b.id === id)?.name || "—";
   const [editId,  setEditId]  = useState(null);
   const [editData,setEditData]= useState({});
   const [error,   setError]   = useState("");
@@ -58,12 +62,15 @@ export default function RoomsPage() {
 
   const fetchRooms = () =>
     axios.get(`${API}/rooms/`, getHeaders()).then(r => setRooms(r.data)).catch(() => {});
+    axios.get(`${API}/centre`, getHeaders())
+      .then(r => setBranches(r.data.branches.filter(b => b.is_active)))
+      .catch(() => {});
 
   const addRoom = async () => {
     setError("");
     if (!name.trim()) { setError("Room name is required."); return; }
     try {
-      const res = await axios.post(`${API}/rooms/`, { name, capacity: Number(cap), floor, notes }, getHeaders());
+      const res = await axios.post(`${API}/rooms/`, { name, capacity: Number(cap), floor, notes, branch_id: branchId ? Number(branchId) : null }, getHeaders());
       setRooms([...rooms, res.data]);
       setName(""); setCap(20); setFloor(""); setNotes("");
       showToast(`Room ${res.data.name} added`);
@@ -76,7 +83,8 @@ export default function RoomsPage() {
     try {
       const res = await axios.put(`${API}/rooms/${id}`, {
         name: editData.name, capacity: Number(editData.capacity),
-        floor: editData.floor, notes: editData.notes
+        floor: editData.floor, notes: editData.notes,
+        ...(editData.branch_id ? { branch_id: Number(editData.branch_id) } : {}),
       }, getHeaders());
       setRooms(rooms.map(r => r.id === id ? res.data : r));
       setEditId(null);
@@ -121,6 +129,16 @@ export default function RoomsPage() {
               <label>Notes</label>
               <input placeholder="e.g. Has projector" value={notes} onChange={e => setNotes(e.target.value)} />
             </div>
+            {multiBranch && (
+              <div className="rm-field">
+                <label>Branch</label>
+                <select value={branchId} onChange={e => setBranchId(e.target.value)}
+                  style={{ fontFamily:"inherit", fontSize:14, padding:"9px 10px", border:"1px solid #e5e7eb", borderRadius:8, background:"#fff" }}>
+                  <option value="">{branches[0]?.name} (default)</option>
+                  {branches.slice(1).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                </select>
+              </div>
+            )}
           </div>
           <div style={{marginTop:12}}>
             <button className="rm-btn rm-btn-primary" onClick={addRoom}>+ Add Room</button>
@@ -135,13 +153,18 @@ export default function RoomsPage() {
             <table className="rm-table">
               <thead>
                 <tr>
-                  <th>Name</th><th>Floor</th><th>Capacity</th><th>Notes</th><th></th>
+                  <th>Name</th>{multiBranch && <th>Branch</th>}<th>Floor</th><th>Capacity</th><th>Notes</th><th></th>
                 </tr>
               </thead>
               <tbody>
                 {rooms.map(room => editId === room.id ? (
                   <tr key={room.id} className="rm-edit-row">
                     <td><input className="rm-edit-input" value={editData.name} onChange={e => setEditData({...editData, name: e.target.value})} /></td>
+                    {multiBranch && <td>
+                      <select className="rm-edit-input" value={editData.branch_id || ""} onChange={e => setEditData({...editData, branch_id: e.target.value})}>
+                        {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                      </select>
+                    </td>}
                     <td><input className="rm-edit-input" value={editData.floor || ""} onChange={e => setEditData({...editData, floor: e.target.value})} /></td>
                     <td><input className="rm-edit-input" type="number" value={editData.capacity} onChange={e => setEditData({...editData, capacity: e.target.value})} /></td>
                     <td><input className="rm-edit-input" value={editData.notes || ""} onChange={e => setEditData({...editData, notes: e.target.value})} /></td>
@@ -155,6 +178,7 @@ export default function RoomsPage() {
                 ) : (
                   <tr key={room.id}>
                     <td><span className="rm-badge">{room.name}</span></td>
+                    {multiBranch && <td style={{color:"#6b7280",fontSize:13}}>{branchName(room.branch_id)}</td>}
                     <td style={{color:"#6b7280",fontSize:13}}>{room.floor || "—"}</td>
                     <td><span className="rm-cap">👥 {room.capacity}</span></td>
                     <td style={{color:"#6b7280",fontSize:13}}>{room.notes || "—"}</td>

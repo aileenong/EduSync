@@ -1,13 +1,33 @@
+import secrets
+import string
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from backend.database import get_db
-from backend.models import User, Tutor, Student, Parent, ParentStudent, Class, Enrollment
+from backend.models import User, Tutor, Student, Parent, ParentStudent, Class, Enrollment, Membership
 from backend.schemas import UserCreate, UserOut
 from backend.auth import hash_password, create_invite_token
 from backend.config import FRONTEND_URL
 from backend.dependencies import require_admin
+from backend.centre_access import add_member
 
 router = APIRouter(prefix="/users", tags=["users"])
+
+ROLES = ("admin", "tutor", "parent", "student")
+
+
+def _out(user: User, m: Membership) -> UserOut:
+    """A user as seen at this centre: role and active status come from the membership."""
+    return UserOut(id=user.id, email=user.email, full_name=user.full_name,
+                   role=m.role, is_active=bool(m.is_active and user.is_active),
+                   created_at=m.created_at or user.created_at)
+
+
+def _member_or_404(db: Session, user_id: int) -> Membership:
+    m = db.query(Membership).filter(Membership.user_id == user_id).first()   # this centre only
+    if not m:
+        raise HTTPException(status_code=404, detail="User not found")
+    return m
 
 
 @router.get("/", response_model=list[UserOut])
@@ -15,7 +35,9 @@ def get_all_users(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    return db.query(User).all()
+    """Everyone with a role at this centre (active and inactive)."""
+    members = db.query(Membership).order_by(Membership.created_at).all()
+    return [_out(m.user, m) for m in members]
 
 
 @router.get("/links")
@@ -63,10 +85,8 @@ def get_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
+    m = _member_or_404(db, user_id)
+    return _out(m.user, m)
 
 
 @router.post("/create", response_model=UserOut, status_code=201)
@@ -75,30 +95,33 @@ def admin_create_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    """Admin-only: create any role account."""
-    existing = db.query(User).filter(User.email == data.email).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="Email already registered")
+    """
+    Admin-only: give someone a role at this centre.
+    If the email already has a login (e.g. from another centre), that login is
+    added to this centre and keeps its existing password.
+    """
+    if data.role not in ROLES:
+        raise HTTPException(status_code=400, detail=f"Role must be one of {', '.join(ROLES)}")
+    email = data.email.strip()
+    user = db.query(User).filter(User.email == email).first()
+    if user and db.query(Membership).filter(Membership.user_id == user.id).first():
+        raise HTTPException(status_code=400, detail="This person already has an account at this centre")
+    if not user:
+        user = User(email=email, hashed_password=hash_password(data.password), full_name=data.full_name)
+        db.add(user)
+        db.flush()
 
-    user = User(
-        email=data.email,
-        hashed_password=hash_password(data.password),
-        full_name=data.full_name,
-        role=data.role,
-    )
-    db.add(user)
-    db.flush()
-
+    m = add_member(db, user, data.role)
     if data.role == "tutor":
         db.add(Tutor(user_id=user.id, subjects=""))
     elif data.role == "student":
-        db.add(Student(user_id=user.id, level=""))
+        db.add(Student(user_id=user.id, level=data.level or ""))
     elif data.role == "parent":
         db.add(Parent(user_id=user.id))
 
     db.commit()
-    db.refresh(user)
-    return user
+    db.refresh(m)
+    return _out(user, m)
 
 
 @router.post("/{student_id}/invite-parent")
@@ -132,10 +155,11 @@ def deactivate_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.is_active = False
+    """Removes access to THIS centre only; their login still works at other centres."""
+    if user_id == current_user.id:
+        raise HTTPException(status_code=400, detail="You can't deactivate yourself")
+    m = _member_or_404(db, user_id)
+    m.is_active = False
     db.commit()
     return {"ok": True}
 
@@ -146,9 +170,33 @@ def activate_user(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin)
 ):
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    user.is_active = True
+    m = _member_or_404(db, user_id)
+    m.is_active = True
     db.commit()
     return {"ok": True}
+
+
+@router.post("/{user_id}/reset-password")
+def reset_password(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin)
+):
+    """
+    Sets a new temporary password and returns it ONCE, for the admin to pass on.
+    Admins and super-admins can only be reset by a super-admin, because their
+    login may also open other centres.
+    """
+    m = _member_or_404(db, user_id)
+    target = m.user
+    is_admin_anywhere = target.is_superadmin or (
+        db.query(Membership).execution_options(all_centres=True)
+        .filter(Membership.user_id == target.id, Membership.role == "admin").first() is not None)
+    if is_admin_anywhere and not current_user.is_superadmin and target.id != current_user.id:
+        raise HTTPException(status_code=403,
+                            detail="Only a super-admin can reset another admin's password")
+    alphabet = string.ascii_letters + string.digits
+    temp = "".join(secrets.choice(alphabet) for _ in range(10))
+    target.hashed_password = hash_password(temp)
+    db.commit()
+    return {"ok": True, "email": target.email, "temporary_password": temp}

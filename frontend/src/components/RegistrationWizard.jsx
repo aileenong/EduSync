@@ -83,8 +83,8 @@ const styles = `
 
 function downloadTemplate(type) {
   const templates = {
-    student: "full_name,email,level,date_of_birth,nric,phone,address\nJohn Tan,john@example.com,Secondary 3,2010-05-12,S1234567A,91234567,123 Orchard Rd",
-    tutor:   "full_name,email,phone,nric,qualifications,subjects\nMs Lim,lim@example.com,91234567,S9876543B,B.Sc Mathematics,Mathematics",
+    student: "full_name,email,level,date_of_birth,phone,address\nJohn Tan,john@example.com,Secondary 3,2010-05-12,91234567,123 Orchard Rd",
+    tutor:   "full_name,email,phone,qualifications,subjects\nMs Lim,lim@example.com,91234567,B.Sc Mathematics,Mathematics",
     class:   "subject,level,tutor_email,room_name,day_of_week,start_time,end_time,max_students\nMathematics,Secondary 3,lim@example.com,A1,Monday,09:00,11:00,12",
   };
   const blob = new Blob([templates[type]], { type:"text/csv" });
@@ -147,7 +147,7 @@ function ScheduleEditor({ slots, setSlots }) {
 function StudentStep({ showToast }) {
   const [form, setForm] = useState({
     full_name:"", email:"", level:"", date_of_birth:"",
-    nric:"", phone:"", address:"", send_parent_invite:false
+    phone:"", address:"", send_parent_invite:false
   });
   const [error,      setError]      = useState("");
   const [inviteUrl,  setInviteUrl]  = useState("");
@@ -165,7 +165,7 @@ function StudentStep({ showToast }) {
         const inv = await axios.post(`${API}/students/${res.data.id}/invite-parent`, {}, getHeaders());
         setInviteUrl(inv.data.invite_url);
       }
-      setForm({ full_name:"", email:"", level:"", date_of_birth:"", nric:"", phone:"", address:"", send_parent_invite:false });
+      setForm({ full_name:"", email:"", level:"", date_of_birth:"", phone:"", address:"", send_parent_invite:false });
     } catch (err) { setError(err.response?.data?.detail || "Failed to create student"); }
   };
 
@@ -196,7 +196,6 @@ function StudentStep({ showToast }) {
             </select>
           </div>
           <div className="wiz-field"><label>Date of Birth</label><input type="date" value={form.date_of_birth} onChange={e => set("date_of_birth", e.target.value)} /></div>
-          <div className="wiz-field"><label>NRIC / FIN</label><input placeholder="e.g. T1234567A" value={form.nric} onChange={e => set("nric", e.target.value)} /></div>
           <div className="wiz-field"><label>Phone</label><input placeholder="e.g. 9123 4567" value={form.phone} onChange={e => set("phone", e.target.value)} /></div>
           <div className="wiz-field wiz-full"><label>Address</label><input placeholder="e.g. Blk 123 Jurong West St 12" value={form.address} onChange={e => set("address", e.target.value)} /></div>
           <div className="wiz-full">
@@ -234,7 +233,7 @@ function StudentStep({ showToast }) {
 
 // ── Step 2: Tutors ────────────────────────────────────────
 function TutorStep({ showToast }) {
-  const [form,       setForm]       = useState({ full_name:"", email:"", phone:"", nric:"", qualifications:"" });
+  const [form,       setForm]       = useState({ full_name:"", email:"", phone:"", qualifications:"" });
   const [subjectIds, setSubjectIds] = useState([]);   // selected subject IDs
   const [subjects,   setSubjects]   = useState([]);   // all subjects from API
   const [error,      setError]      = useState("");
@@ -263,7 +262,7 @@ function TutorStep({ showToast }) {
       };
       const res = await axios.post(`${API}/tutors/`, payload, getHeaders());
       showToast(`Tutor ${form.full_name} created — ${res.data.admission_no}`);
-      setForm({ full_name:"", email:"", phone:"", nric:"", qualifications:"" });
+      setForm({ full_name:"", email:"", phone:"", qualifications:"" });
       setSubjectIds([]);
     } catch (err) { setError(err.response?.data?.detail || "Failed to create tutor"); }
   };
@@ -289,7 +288,6 @@ function TutorStep({ showToast }) {
           <div className="wiz-field"><label>Full Name *</label><input placeholder="e.g. Ms Lim Wei" value={form.full_name} onChange={e => set("full_name",e.target.value)} /></div>
           <div className="wiz-field"><label>Email *</label><input type="email" placeholder="tutor@email.com" value={form.email} onChange={e => set("email",e.target.value)} /></div>
           <div className="wiz-field"><label>Phone</label><input placeholder="e.g. 9123 4567" value={form.phone} onChange={e => set("phone",e.target.value)} /></div>
-          <div className="wiz-field"><label>NRIC / FIN</label><input placeholder="e.g. S9876543B" value={form.nric} onChange={e => set("nric",e.target.value)} /></div>
           <div className="wiz-field wiz-full">
             <label>Subjects</label>
             {subjects.length === 0

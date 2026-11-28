@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { canAccess } from "../access";
+import { switchCentre } from "../session";
+import ChangePasswordModal from "./ChangePasswordModal";
 import { Link, useLocation } from "react-router-dom";
 
 const styles = `
@@ -170,6 +172,22 @@ const styles = `
   }
 
   .logout-button:hover { opacity: 0.85; }
+  .navbar-centre {
+    font-family: inherit; font-size: 12.5px; color: #e5e7eb; background: #1f2937;
+    border: 1px solid #374151; border-radius: 8px; padding: 5px 10px; max-width: 220px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  select.navbar-centre { cursor: pointer; }
+  .navbar-user-btn { background: none; border: none; cursor: pointer; font-family: inherit; }
+  .navbar-user-menu {
+    position: absolute; right: 0; top: calc(100% + 6px); background: #fff; border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.15); padding: 6px; min-width: 170px; z-index: 200;
+  }
+  .navbar-user-menu button {
+    display: block; width: 100%; text-align: left; background: none; border: none; cursor: pointer;
+    font-family: inherit; font-size: 13.5px; color: #111827; padding: 8px 10px; border-radius: 6px;
+  }
+  .navbar-user-menu button:hover { background: #f3f4f6; }
 `;
 
 const ICON_MAP = {
@@ -273,7 +291,10 @@ function NavItem({ item, role }) {
   );
 }
 
-export default function NavBar({ menuItems, role, fullName, handleLogout }) {
+export default function NavBar({ menuItems, role, fullName, session, handleLogout }) {
+  const [userMenu, setUserMenu] = useState(false);
+  const [showPw,   setShowPw]   = useState(false);
+  const centres = session?.centres || [];
   // Keep only what this role can open (rules live in src/access.js).
   // A dropdown is shown only if at least one of its items is visible.
   const tree = buildMenuTree(menuItems)
@@ -297,14 +318,33 @@ export default function NavBar({ menuItems, role, fullName, handleLogout }) {
         </div>
 
         <div className="navbar-right">
+          {/* Active centre — a switcher when this login belongs to several */}
+          {session?.centreName && (centres.length > 1 ? (
+            <select className="navbar-centre" value={session.centreId || ""}
+              title="Switch centre"
+              onChange={e => switchCentre(Number(e.target.value)).catch(() => alert("Couldn't switch centre"))}>
+              {centres.map(c => <option key={c.id} value={c.id}>{c.name} ({c.role})</option>)}
+            </select>
+          ) : (
+            <span className="navbar-centre">{session.centreName}</span>
+          ))}
+
           {fullName && (
-            <span className="navbar-user">
-              Hello, <span>{fullName}</span>
-            </span>
+            <div style={{ position:"relative" }}>
+              <button className="navbar-user navbar-user-btn" onClick={() => setUserMenu(o => !o)}>
+                Hello, <span>{fullName}</span> ▾
+              </button>
+              {userMenu && (
+                <div className="navbar-user-menu" onMouseLeave={() => setUserMenu(false)}>
+                  <button onClick={() => { setUserMenu(false); setShowPw(true); }}>Change password</button>
+                </div>
+              )}
+            </div>
           )}
           <button className="logout-button" onClick={handleLogout}>Logout</button>
         </div>
       </nav>
+      {showPw && <ChangePasswordModal onClose={() => setShowPw(false)} />}
     </>
   );
 }

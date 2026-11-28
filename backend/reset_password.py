@@ -14,15 +14,17 @@ from backend.auth import hash_password
 def main():
     db = SessionLocal()
     try:
-        users = db.query(User).order_by(User.role, User.email).all()
+        users = db.query(User).order_by(User.email).all()
         if not users:
             print("No users found in the database.")
             return
 
         print("\nExisting accounts:")
         for u in users:
-            status = "" if u.is_active else "  (inactive)"
-            print(f"  [{u.role:7}] {u.email}  - {u.full_name or ''}{status}")
+            roles = ", ".join(f"{m.role} @ {m.centre.name if m.centre else m.centre_id}"
+                              for m in u.memberships) or "no centre"
+            flags = (" [super-admin]" if u.is_superadmin else "") + ("" if u.is_active else "  (locked)")
+            print(f"  {u.email}  - {u.full_name or ''}  ({roles}){flags}")
 
         email = input("\nEmail to reset (copy from the list above): ").strip()
         user = db.query(User).filter(User.email == email).first()

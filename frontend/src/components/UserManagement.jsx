@@ -183,6 +183,18 @@ export default function UserManagement() {
     }
   };
 
+  const [resetInfo, setResetInfo] = useState(null);   // {name, email, password}
+
+  const resetPassword = async (user) => {
+    if (!window.confirm(`Reset the password for ${user.full_name || user.email}? Their current password will stop working.`)) return;
+    try {
+      const res = await axios.post(`${API}/users/${user.id}/reset-password`, {}, getAuthHeader());
+      setResetInfo({ name: user.full_name, email: res.data.email, password: res.data.temporary_password });
+    } catch (err) {
+      showToast(err.response?.data?.detail || "Failed to reset password");
+    }
+  };
+
   const toggleActive = async (user) => {
     const endpoint = user.is_active ? "deactivate" : "activate";
     try {
@@ -306,6 +318,7 @@ export default function UserManagement() {
                       </td>
                       <td>
                         <div className="um-actions">
+                          <button className="um-btn-icon" title="Reset password" onClick={() => resetPassword(user)}>🔑</button>
                           <button
                             className={`um-btn-icon ${user.is_active ? "danger" : "success"}`}
                             title={user.is_active ? "Deactivate" : "Activate"}
@@ -325,6 +338,27 @@ export default function UserManagement() {
       </div>
 
       {toast && <div className="um-toast">{toast}</div>}
+      {resetInfo && (
+        <div onClick={e => e.target === e.currentTarget && setResetInfo(null)}
+          style={{ position:"fixed", inset:0, background:"rgba(17,24,39,0.45)", display:"flex", alignItems:"center", justifyContent:"center", zIndex:1000 }}>
+          <div style={{ background:"#fff", borderRadius:16, padding:24, width:380, maxWidth:"90vw", fontFamily:"'DM Sans',sans-serif" }}>
+            <h3 style={{ margin:"0 0 8px", fontSize:18 }}>Temporary password</h3>
+            <p style={{ fontSize:13.5, color:"#6b7280", margin:"0 0 14px" }}>
+              Give this to {resetInfo.name || resetInfo.email} securely. It's shown only once; they can change it after logging in
+              (their name in the top bar → Change password).
+            </p>
+            <div style={{ fontFamily:"'DM Mono',monospace", fontSize:13, background:"#f9fafb", border:"1px solid #e5e7eb", borderRadius:10, padding:"10px 12px" }}>
+              <div>Login: {resetInfo.email}</div>
+              <div>Password: <b>{resetInfo.password}</b></div>
+            </div>
+            <div style={{ display:"flex", gap:8, justifyContent:"flex-end", marginTop:16 }}>
+              <button className="um-btn-icon" style={{ width:"auto", padding:"0 12px" }}
+                onClick={() => navigator.clipboard?.writeText(`Login: ${resetInfo.email}\nTemporary password: ${resetInfo.password}`).then(() => showToast("Copied"))}>Copy</button>
+              <button className="um-btn-icon" style={{ width:"auto", padding:"0 12px" }} onClick={() => setResetInfo(null)}>Done</button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

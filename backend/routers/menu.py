@@ -3,10 +3,11 @@ from sqlalchemy.orm import Session
 from backend.database import get_db
 from backend.models import MenuItem as MenuItemModel
 from backend.schemas import MenuItem, MenuItemCreate
-from backend.dependencies import require_admin, get_current_user
+from backend.dependencies import require_superadmin, get_current_user
 from backend.models import User
 
 router = APIRouter(prefix="/menu-items", tags=["menu"])
+# The menu is shared by every centre, so only super-admins may change it.
 
 
 @router.get("/", response_model=list[MenuItem])
@@ -25,7 +26,7 @@ def get_menu_items(
 def add_menu_item(
     item: MenuItemCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin)
+    current_user: User = Depends(require_superadmin)
 ):
     new_item = MenuItemModel(
         name=item.name,
@@ -45,7 +46,7 @@ def update_menu_item(
     item_id: int,
     item: MenuItemCreate,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin)
+    current_user: User = Depends(require_superadmin)
 ):
     db_item = db.query(MenuItemModel).filter(MenuItemModel.id == item_id).first()
     if not db_item:
@@ -64,7 +65,7 @@ def update_menu_item(
 def delete_menu_item(
     item_id: int,
     db: Session = Depends(get_db),
-    current_user: User = Depends(require_admin)
+    current_user: User = Depends(require_superadmin)
 ):
     db_item = db.query(MenuItemModel).filter(MenuItemModel.id == item_id).first()
     if not db_item:

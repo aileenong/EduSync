@@ -280,7 +280,6 @@ function TutorModal({ tutor, onClose, showToast, onUpdated, allSubjects, allTuto
   const [form, setForm] = useState({
     full_name:      tutor.user.full_name || "",
     phone:          tutor.phone || "",
-    nric:           tutor.nric || "",
     qualifications: tutor.qualifications || "",
     subject_ids:    tutor.tutor_subjects ? tutor.tutor_subjects.map(ts => ts.subject_id) : [],
   });
@@ -339,7 +338,6 @@ function TutorModal({ tutor, onClose, showToast, onUpdated, allSubjects, allTuto
       await axios.patch(`${API}/tutors/${tutor.id}`, {
         full_name: form.full_name,
         phone: form.phone || null,
-        nric: form.nric || null,
         qualifications: form.qualifications || null,
         subject_ids: form.subject_ids,
       }, getHeaders());
@@ -349,7 +347,7 @@ function TutorModal({ tutor, onClose, showToast, onUpdated, allSubjects, allTuto
         .then(r => r.data)
         .catch(() => ({
           ...tutor,
-          phone: form.phone, nric: form.nric, qualifications: form.qualifications,
+          phone: form.phone, qualifications: form.qualifications,
           user: { ...tutor.user, full_name: form.full_name },
         }));
       showToast("Tutor updated");
@@ -391,7 +389,6 @@ function TutorModal({ tutor, onClose, showToast, onUpdated, allSubjects, allTuto
               <div className="tp-detail-grid">
                 <div className="tp-detail-item"><label>Email</label><span style={{fontFamily:"'DM Mono',monospace",fontSize:13}}>{tutor.user.email}</span></div>
                 <div className="tp-detail-item"><label>Phone</label><span>{tutor.phone||"—"}</span></div>
-                <div className="tp-detail-item"><label>NRIC</label><span style={{fontFamily:"'DM Mono',monospace",fontSize:13}}>{tutor.nric||"—"}</span></div>
                 <div className="tp-detail-item">
                   <label>Status</label>
                   <span><span className="tp-status-dot" style={{background:tutor.user.is_active?"#10b981":"#d1d5db"}}/>{tutor.user.is_active?"Active":"Inactive"}</span>
@@ -523,7 +520,6 @@ function TutorModal({ tutor, onClose, showToast, onUpdated, allSubjects, allTuto
               <div className="tp-form-grid">
                 <div className="tp-form-field"><label>Full Name</label><input value={form.full_name} onChange={e=>setForm({...form,full_name:e.target.value})} /></div>
                 <div className="tp-form-field"><label>Phone</label><input value={form.phone} onChange={e=>setForm({...form,phone:e.target.value})} /></div>
-                <div className="tp-form-field"><label>NRIC</label><input value={form.nric} onChange={e=>setForm({...form,nric:e.target.value})} /></div>
                 <div className="tp-form-field full">
                   <label>Qualifications</label>
                   <textarea value={form.qualifications} onChange={e=>setForm({...form,qualifications:e.target.value})} placeholder="e.g. B.Sc. Mathematics, NUS" />
