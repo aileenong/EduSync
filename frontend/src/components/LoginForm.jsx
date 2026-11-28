@@ -18,7 +18,14 @@ export default function LoginForm({ setToken }) {
       const res = await loginUser(email, password);
       setToken(res.data);          // whole login response: token, role, centre(s)
     } catch (err) {
-      setError(err.response?.data?.detail || "Invalid email or password");
+      const status = err.response?.status;
+      if (!err.response) {
+        setError("Can't reach the server. Is the backend running (uvicorn)?");
+      } else if (status >= 500) {
+        setError("The server hit an error (see the backend terminal). If you've just updated the app, run: alembic upgrade head");
+      } else {
+        setError(err.response.data?.detail || "Invalid email or password");
+      }
     }
   };
 

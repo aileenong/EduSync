@@ -58,8 +58,25 @@ def _tables():
     return set(_insp().get_table_names())
 
 
+def _sync_id_counters(bind):
+    """Make every table's automatic id counter continue after its highest id.
+    Rows inserted with hand-picked ids (e.g. a seeded menu) leave the counter behind,
+    and the next insert then fails with 'duplicate key ... _pkey'."""
+    for t in _tables():
+        cols = _cols(t)
+        if "id" not in cols:
+            continue
+        seq = bind.execute(sa.text("SELECT pg_get_serial_sequence(:t, 'id')"), {"t": t}).scalar()
+        if not seq:
+            continue
+        bind.execute(sa.text(
+            f"SELECT setval(:seq, COALESCE((SELECT MAX(id) FROM {t}), 0) + 1, false)"), {"seq": seq})
+
+
 def upgrade():
     bind = op.get_bind()
+    if bind.dialect.name == "postgresql":
+        _sync_id_counters(bind)
     tables = _tables()
 
     # ── 1. new tables ─────────────────────────────────────
@@ -215,6 +232,10 @@ def upgrade():
                 "INSERT INTO menu_items (name, url, sequence, icon, is_system, parent_id) "
                 "VALUES ('Settings', '/admin/settings', :s, '⚙️', false, :p)"),
                 {"s": seq, "p": admin_parent})
+
+
+    if bind.dialect.name == "postgresql":
+        _sync_id_counters(bind)
 
 
 def downgrade():
